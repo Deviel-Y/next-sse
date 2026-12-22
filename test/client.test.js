@@ -1,0 +1,109 @@
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, test } from "node:test";
+import { JSDOM } from "jsdom";
+import { act, createElement } from "react";
+
+// react-dom looks for these when it is imported
+const { window } = new JSDOM();
+globalThis.window = window;
+globalThis.document = window.document;
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+const { createRoot } = await import("react-dom/client");
+const { useSSE } = await import("../dist/client.js");
+
+// jsdom has no EventSource
+class FakeEventSource {
+  static CONNECTING = 0;
+  static OPEN = 1;
+  static CLOSED = 2;
+  static all = [];
+
+  readyState = FakeEventSource.CONNECTING;
+
+  constructor(url) {
+    this.url = url;
+    FakeEventSource.all.push(this);
+  }
+
+  open() {
+    this.readyState = FakeEventSource.OPEN;
+    this.onopen();
+  }
+
+  message(data) {
+    this.onmessage({ data: JSON.stringify(data) });
+  }
+
+  error(readyState) {
+    this.readyState = readyState;
+    this.onerror();
+  }
+
+  close() {
+    this.readyState = FakeEventSource.CLOSED;
+  }
+}
+globalThis.EventSource = FakeEventSource;
+
+let root;
+let result;
+
+const Probe = ({ url }) => {
+  result = useSSE(url);
+  return null;
+};
+const render = (url) => act(() => root.render(createElement(Probe, { url })));
+
+beforeEach(() => {
+  FakeEventSource.all = [];
+  root = createRoot(document.createElement("div"));
+});
+afterEach(() => act(() => root.unmount()));
+
+test("starts connecting, then opens and keeps the newest message", async () => {
+  await render("/a");
+  const [source] = FakeEventSource.all;
+  assert.equal(source.url, "/a");
+  assert.deepEqual(result, { data: null, state: "connecting" });
+
+  await act(() => source.open());
+  assert.deepEqual(result, { data: null, state: "open" });
+
+  await act(() => source.message({ n: 1 }));
+  await act(() => source.message({ n: 2 }));
+  assert.deepEqual(result, { data: { n: 2 }, state: "open" });
+});
+
+test("shows if the browser is reconnecting or has given up", async () => {
+  await render("/a");
+  const [source] = FakeEventSource.all;
+  await act(() => source.open());
+
+  await act(() => source.error(FakeEventSource.CONNECTING));
+  assert.equal(result.state, "connecting");
+
+  await act(() => source.error(FakeEventSource.CLOSED));
+  assert.equal(result.state, "closed");
+});
+
+test("connects again only when the url changes", async () => {
+  await render("/a");
+  await act(() => FakeEventSource.all[0].open());
+
+  await render("/a");
+  assert.equal(FakeEventSource.all.length, 1);
+
+  await render("/b");
+  const [first, second] = FakeEventSource.all;
+  assert.equal(FakeEventSource.all.length, 2);
+  assert.equal(first.readyState, FakeEventSource.CLOSED);
+  assert.equal(second.url, "/b");
+  assert.equal(result.state, "connecting");
+});
+
+test("closes the connection on unmount", async () => {
+  await render("/a");
+  await act(() => root.unmount());
+  assert.equal(FakeEventSource.all[0].readyState, FakeEventSource.CLOSED);
+});
