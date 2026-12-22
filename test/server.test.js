@@ -21,3 +21,16 @@ test("sends messages and cleans up on disconnect", async () => {
   assert.equal(cleaned, true);
   send("late"); // must not throw
 });
+
+test("sends null when the data has no JSON form", async () => {
+  const response = sseResponse((send) => {
+    send(undefined);
+    return () => {};
+  });
+
+  const reader = response.body.getReader();
+  const { value } = await reader.read();
+  assert.equal(new TextDecoder().decode(value), "data: null\n\n");
+
+  await reader.cancel();
+});

@@ -62,7 +62,7 @@ export default function Page() {
 Use it in a route handler. It returns a `Response` that stays open.
 
 - `subscribe(send)` is your function. It runs one time for each connection. It must return a cleanup function. The cleanup function runs when the connection closes. Use it to stop timers and listeners.
-- `send(data)` sends a message to the browser. `data` can be any value that works with `JSON.stringify`. After the connection closes, `send` does nothing.
+- `send(data)` sends a message to the browser. `data` can be any value that works with `JSON.stringify`. `undefined` is sent as `null`. After the connection closes, `send` does nothing.
 
 The package also sends a small hidden message every 15 seconds. This keeps the connection open when there is no new data.
 

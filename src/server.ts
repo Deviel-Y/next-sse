@@ -10,7 +10,9 @@ export const sseResponse = (subscribe: (send: Send) => CleanUp): Response => {
         if (!isClosed) controller.enqueue(encoder.encode(text));
       };
 
-      cleanup = subscribe((data) => write(`data: ${JSON.stringify(data)}\n\n`));
+      cleanup = subscribe((data) =>
+        write(`data: ${JSON.stringify(data) ?? null}\n\n`),
+      );
 
       heartbeat = setInterval(() => write(": ping\n\n"), 15_000);
     },
