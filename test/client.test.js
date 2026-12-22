@@ -90,16 +90,18 @@ test("shows if the browser is reconnecting or has given up", async () => {
 test("connects again only when the url changes", async () => {
   await render("/a");
   await act(() => FakeEventSource.all[0].open());
+  await act(() => FakeEventSource.all[0].message({ n: 1 }));
 
   await render("/a");
   assert.equal(FakeEventSource.all.length, 1);
+  assert.deepEqual(result.data, { n: 1 });
 
   await render("/b");
   const [first, second] = FakeEventSource.all;
   assert.equal(FakeEventSource.all.length, 2);
   assert.equal(first.readyState, FakeEventSource.CLOSED);
   assert.equal(second.url, "/b");
-  assert.equal(result.state, "connecting");
+  assert.deepEqual(result, { data: null, state: "connecting" });
 });
 
 test("closes the connection on unmount", async () => {

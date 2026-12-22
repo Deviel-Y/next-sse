@@ -17,6 +17,7 @@ export const useSSE = <T extends object>(url: string) => {
       );
 
     return () => {
+      setData(null);
       setState("connecting");
       eventSource.close();
     };

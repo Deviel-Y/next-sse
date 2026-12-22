@@ -68,7 +68,7 @@ The package also sends a small hidden message every 15 seconds. This keeps the c
 
 ### `useSSE<T>(url)`
 
-Use it in a client component. It opens the connection when the component appears on the page, and closes it when the component is removed. If `url` changes, it connects to the new URL.
+Use it in a client component. It opens the connection when the component appears on the page, and closes it when the component is removed. If `url` changes, it clears `data` and connects to the new URL.
 
 | Returns | Type                                 | Description                                           |
 | ------- | ------------------------------------ | ----------------------------------------------------- |
