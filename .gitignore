@@ -4,3 +4,5 @@ dist/
 *.log
 .env*
 .npmrc
+.claude/
+CLAUDE.md
