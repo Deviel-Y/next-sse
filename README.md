@@ -86,10 +86,15 @@ The package also sends a small hidden message every 15 seconds. This keeps the c
 
 Use it in a client component. It opens the connection when the component appears on the page, and closes it when the component is removed. If `url` changes, it clears `data` and connects to the new URL.
 
-| Returns | Type                                 | Description                                           |
-| ------- | ------------------------------------ | ----------------------------------------------------- |
-| `data`  | `T \| null`                          | The newest message. It is `null` before the first one |
-| `state` | `"connecting" \| "open" \| "closed"` | The status of the connection                          |
+| Returns | Type                                               | Description                                           |
+| ------- | -------------------------------------------------- | ----------------------------------------------------- |
+| `data`  | `T \| null`                                        | The newest message. It is `null` before the first one |
+| `state` | `"connecting" \| "open" \| "closed" \| "failed"` | The status of the connection                          |
+
+- `"connecting"`: the browser is connecting, or connecting again after a lost connection.
+- `"open"`: the connection works.
+- `"closed"`: the server called `close()`.
+- `"failed"`: the browser could not connect and stopped trying, for example after a 401 or 500 response. The browser does not tell the hook the reason.
 
 `T` is the TypeScript type of your message. The package does not check that the message really has this type.
 

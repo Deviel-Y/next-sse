@@ -13,7 +13,7 @@ export const useSSE = <T>(url: string) => {
     eventSource.onmessage = (event) => setData(JSON.parse(event.data));
     eventSource.onerror = () =>
       setState(
-        eventSource.readyState === EventSource.CLOSED ? "closed" : "connecting",
+        eventSource.readyState === EventSource.CLOSED ? "failed" : "connecting",
       );
 
     eventSource.addEventListener("close", () => {
@@ -31,4 +31,4 @@ export const useSSE = <T>(url: string) => {
   return { data, state };
 };
 
-type ConnectionState = "connecting" | "open" | "closed";
+type ConnectionState = "connecting" | "open" | "closed" | "failed";

@@ -90,7 +90,7 @@ test("shows if the browser is reconnecting or has given up", async () => {
   assert.equal(result.state, "connecting");
 
   await act(() => source.error(FakeEventSource.CLOSED));
-  assert.equal(result.state, "closed");
+  assert.equal(result.state, "failed");
 });
 
 test("connects again only when the url changes", async () => {
