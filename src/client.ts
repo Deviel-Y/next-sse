@@ -4,12 +4,14 @@ import { useEffect, useState } from "react";
 
 export const useSSE = <T>(
   url: string,
-  { withCredentials = false }: Options = {},
-) => {
+  { withCredentials = false, pause = false }: Options = {},
+): Output<T> => {
   const [data, setData] = useState<T | null>(null);
   const [state, setState] = useState<ConnectionState>("connecting");
 
   useEffect(() => {
+    if (pause) return;
+
     const eventSource = new EventSource(url, { withCredentials });
 
     eventSource.onopen = () => setState("open");
@@ -25,14 +27,16 @@ export const useSSE = <T>(
     });
 
     return () => {
-      setData(null);
       setState("connecting");
       eventSource.close();
     };
-  }, [url, withCredentials]);
+  }, [url, withCredentials, pause]);
 
-  return { data, state };
+  useEffect(() => setData(null), [withCredentials, url]);
+
+  return { data, state: pause ? "paused" : state };
 };
 
-type ConnectionState = "connecting" | "open" | "closed" | "failed";
-type Options = { withCredentials?: boolean };
+type ConnectionState = "connecting" | "open" | "closed" | "failed" | "paused";
+type Options = { withCredentials?: boolean; pause?: boolean };
+type Output<T> = { data: T | null; state: ConnectionState };

@@ -150,3 +150,28 @@ test("sends cookies to other origins only when asked", async () => {
   await render("/a", { withCredentials: true });
   assert.equal(FakeEventSource.all.length, 2);
 });
+
+test("pausing disconnects but keeps the data", async () => {
+  await render("/a", { pause: true });
+  assert.equal(FakeEventSource.all.length, 0);
+  assert.deepEqual(result, { data: null, state: "paused" });
+
+  await render("/a", { pause: false });
+  const [first] = FakeEventSource.all;
+  assert.equal(result.state, "connecting");
+  await act(() => first.open());
+  await act(() => first.message({ n: 1 }));
+
+  await render("/a", { pause: true });
+  assert.equal(first.readyState, FakeEventSource.CLOSED);
+  assert.deepEqual(result, { data: { n: 1 }, state: "paused" });
+
+  await render("/a", { pause: false });
+  assert.equal(FakeEventSource.all.length, 2);
+  assert.deepEqual(result, { data: { n: 1 }, state: "connecting" });
+
+  // a new url clears the data, even while paused
+  await render("/a", { pause: true });
+  await render("/b", { pause: true });
+  assert.deepEqual(result, { data: null, state: "paused" });
+});

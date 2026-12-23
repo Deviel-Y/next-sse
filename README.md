@@ -86,15 +86,16 @@ The package also sends a small hidden message every 15 seconds. This keeps the c
 
 Use it in a client component. It opens the connection when the component appears on the page, and closes it when the component is removed. If `url` changes, it clears `data` and connects to the new URL.
 
-| Returns | Type                                               | Description                                           |
-| ------- | -------------------------------------------------- | ----------------------------------------------------- |
-| `data`  | `T \| null`                                        | The newest message. It is `null` before the first one |
-| `state` | `"connecting" \| "open" \| "closed" \| "failed"` | The status of the connection                          |
+| Returns | Type                                                           | Description                                           |
+| ------- | -------------------------------------------------------------- | ----------------------------------------------------- |
+| `data`  | `T \| null`                                                    | The newest message. It is `null` before the first one |
+| `state` | `"connecting" \| "open" \| "closed" \| "failed" \| "paused"` | The status of the connection                          |
 
 - `"connecting"`: the browser is connecting, or connecting again after a lost connection.
 - `"open"`: the connection works.
 - `"closed"`: the server called `close()`.
 - `"failed"`: the browser could not connect and stopped trying, for example after a 401 or 500 response. The browser does not tell the hook the reason.
+- `"paused"`: you set `options.pause` to `true`.
 
 `T` is the TypeScript type of your message. The package does not check that the message really has this type.
 
@@ -109,6 +110,21 @@ return <p>{data === null ? "Loading..." : data}</p>;
 Compare with `null`, because `0`, `""` and `false` are real messages. If the server sends `null`, it looks the same as no message yet.
 
 `options.withCredentials` sends cookies to a URL on another origin. It is `false` by default. See [Cookies on another origin](#cookies-on-another-origin).
+
+`options.pause` closes the connection while it is `true`, and connects again when it is `false`. It is `false` by default:
+
+```tsx
+const [pause, setPause] = useState(false);
+const { data } = useSSE<number>("/api/count", { pause });
+
+return (
+  <button onClick={() => setPause(!pause)}>
+    {pause ? "Resume" : "Pause"}: {data}
+  </button>
+);
+```
+
+`data` keeps the last message during a pause. Messages sent during a pause are lost. After a pause, the browser makes a new connection, so `subscribe` runs again on the server.
 
 ## Login and private data
 
