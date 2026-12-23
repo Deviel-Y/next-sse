@@ -126,3 +126,13 @@ test("stops when the server closes the stream", async () => {
   assert.equal(source.readyState, FakeEventSource.CLOSED);
   assert.deepEqual(result, { data: { n: 1 }, state: "closed" });
 });
+
+test("keeps plain values, even falsy ones", async () => {
+  await render("/a");
+  const [source] = FakeEventSource.all;
+
+  for (const value of [5, 0, "", false]) {
+    await act(() => source.message(value));
+    assert.equal(result.data, value);
+  }
+});

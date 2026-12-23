@@ -93,6 +93,16 @@ Use it in a client component. It opens the connection when the component appears
 
 `T` is the TypeScript type of your message. The package does not check that the message really has this type.
 
+`T` can also be a plain value, like a number or a string:
+
+```tsx
+const { data } = useSSE<number>("/api/count");
+
+return <p>{data === null ? "Loading..." : data}</p>;
+```
+
+Compare with `null`, because `0`, `""` and `false` are real messages. If the server sends `null`, it looks the same as no message yet.
+
 ## Login and private data
 
 The browser cannot send custom headers (like `Authorization`) with SSE. Use cookies instead. Check the user before you call `sseResponse`:

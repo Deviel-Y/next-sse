@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-export const useSSE = <T extends object>(url: string) => {
+export const useSSE = <T>(url: string) => {
   const [data, setData] = useState<T | null>(null);
   const [state, setState] = useState<ConnectionState>("connecting");
 
