@@ -26,6 +26,12 @@ class FakeEventSource {
     FakeEventSource.all.push(this);
   }
 
+  listeners = {};
+
+  addEventListener(name, listener) {
+    this.listeners[name] = listener;
+  }
+
   open() {
     this.readyState = FakeEventSource.OPEN;
     this.onopen();
@@ -108,4 +114,15 @@ test("closes the connection on unmount", async () => {
   await render("/a");
   await act(() => root.unmount());
   assert.equal(FakeEventSource.all[0].readyState, FakeEventSource.CLOSED);
+});
+
+test("stops when the server closes the stream", async () => {
+  await render("/a");
+  const [source] = FakeEventSource.all;
+  await act(() => source.open());
+  await act(() => source.message({ n: 1 }));
+
+  await act(() => source.listeners.close());
+  assert.equal(source.readyState, FakeEventSource.CLOSED);
+  assert.deepEqual(result, { data: { n: 1 }, state: "closed" });
 });

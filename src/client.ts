@@ -16,6 +16,11 @@ export const useSSE = <T extends object>(url: string) => {
         eventSource.readyState === EventSource.CLOSED ? "closed" : "connecting",
       );
 
+    eventSource.addEventListener("close", () => {
+      setState("closed");
+      eventSource.close();
+    });
+
     return () => {
       setData(null);
       setState("connecting");

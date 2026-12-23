@@ -61,8 +61,24 @@ export default function Page() {
 
 Use it in a route handler. It returns a `Response` that stays open.
 
-- `subscribe(send)` is your function. It runs one time for each connection. It must return a cleanup function. The cleanup function runs when the connection closes. Use it to stop timers and listeners.
+- `subscribe(send, close)` is your function. It runs one time for each connection. It must return a cleanup function. The cleanup function runs when the connection closes. Use it to stop timers and listeners.
 - `send(data)` sends a message to the browser. `data` can be any value that works with `JSON.stringify`. `undefined` is sent as `null`. After the connection closes, `send` does nothing.
+- `close()` ends the connection from the server. The cleanup function runs, and `useSSE` changes `state` to `"closed"` and keeps the last `data`. The browser does not connect again.
+
+```ts
+return sseResponse((send, close) => {
+  let progress = 0;
+  const timer = setInterval(() => {
+    progress += 10;
+    send({ progress });
+    if (progress === 100) close();
+  }, 500);
+
+  return () => clearInterval(timer);
+});
+```
+
+If you use `EventSource` without `useSSE`, listen for the `close` event and call `eventSource.close()`. If you do not, the browser connects again.
 
 The package also sends a small hidden message every 15 seconds. This keeps the connection open when there is no new data.
 

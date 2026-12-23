@@ -34,3 +34,24 @@ test("sends null when the data has no JSON form", async () => {
 
   await reader.cancel();
 });
+
+test("close ends the stream and cleans up once", async () => {
+  for (const closeNow of [true, false]) {
+    let cleaned = 0;
+    let close;
+    const response = sseResponse((send, c) => {
+      close = c;
+      send(1);
+      if (closeNow) close(); // before cleanup exists
+      return () => cleaned++;
+    });
+    close();
+    close(); // must not throw
+
+    assert.equal(
+      await response.text(), // resolves only when the stream ends
+      "data: 1\n\nevent: close\ndata: null\n\n",
+    );
+    assert.equal(cleaned, 1);
+  }
+});
