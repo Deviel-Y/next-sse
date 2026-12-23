@@ -21,8 +21,9 @@ class FakeEventSource {
 
   readyState = FakeEventSource.CONNECTING;
 
-  constructor(url) {
+  constructor(url, options) {
     this.url = url;
+    this.withCredentials = options.withCredentials;
     FakeEventSource.all.push(this);
   }
 
@@ -55,11 +56,12 @@ globalThis.EventSource = FakeEventSource;
 let root;
 let result;
 
-const Probe = ({ url }) => {
-  result = useSSE(url);
+const Probe = ({ url, options }) => {
+  result = useSSE(url, options);
   return null;
 };
-const render = (url) => act(() => root.render(createElement(Probe, { url })));
+const render = (url, options) =>
+  act(() => root.render(createElement(Probe, { url, options })));
 
 beforeEach(() => {
   FakeEventSource.all = [];
@@ -135,4 +137,16 @@ test("keeps plain values, even falsy ones", async () => {
     await act(() => source.message(value));
     assert.equal(result.data, value);
   }
+});
+
+test("sends cookies to other origins only when asked", async () => {
+  await render("/a");
+  assert.equal(FakeEventSource.all[0].withCredentials, false);
+
+  await render("/a", { withCredentials: true });
+  assert.equal(FakeEventSource.all[1].withCredentials, true);
+
+  // a new but equal options object must not reconnect
+  await render("/a", { withCredentials: true });
+  assert.equal(FakeEventSource.all.length, 2);
 });

@@ -82,7 +82,7 @@ If you use `EventSource` without `useSSE`, listen for the `close` event and call
 
 The package also sends a small hidden message every 15 seconds. This keeps the connection open when there is no new data.
 
-### `useSSE<T>(url)`
+### `useSSE<T>(url, options?)`
 
 Use it in a client component. It opens the connection when the component appears on the page, and closes it when the component is removed. If `url` changes, it clears `data` and connects to the new URL.
 
@@ -108,6 +108,8 @@ return <p>{data === null ? "Loading..." : data}</p>;
 
 Compare with `null`, because `0`, `""` and `false` are real messages. If the server sends `null`, it looks the same as no message yet.
 
+`options.withCredentials` sends cookies to a URL on another origin. It is `false` by default. See [Cookies on another origin](#cookies-on-another-origin).
+
 ## Login and private data
 
 The browser cannot send custom headers (like `Authorization`) with SSE. Use cookies instead. Check the user before you call `sseResponse`:
@@ -122,6 +124,29 @@ export async function GET() {
   });
 }
 ```
+
+### Cookies on another origin
+
+For a URL on the same origin, like `/api/events`, the browser sends cookies automatically. If your API is on another origin, turn on `withCredentials`:
+
+```tsx
+useSSE<number>("https://api.example.com/count", { withCredentials: true });
+```
+
+The server must allow it with two headers:
+
+```ts
+const response = sseResponse((send) => {
+  // ...
+});
+response.headers.set("Access-Control-Allow-Origin", "https://app.example.com");
+response.headers.set("Access-Control-Allow-Credentials", "true");
+return response;
+```
+
+- Write the exact origin of your page. Browsers do not accept `*` with cookies.
+- Do not allow every origin. If you do, other websites can read your users' private data.
+- If the two sites are completely different (`myapp.com` and `other.com`), the cookie also needs `SameSite=None; Secure`. Some browsers still block these cookies.
 
 ## Limits
 
