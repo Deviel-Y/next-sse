@@ -86,10 +86,11 @@ The package also sends a small hidden message every 15 seconds. This keeps the c
 
 Use it in a client component. It opens the connection when the component appears on the page, and closes it when the component is removed. If `url` changes, it clears `data` and connects to the new URL.
 
-| Returns | Type                                                           | Description                                           |
-| ------- | -------------------------------------------------------------- | ----------------------------------------------------- |
-| `data`  | `T \| null`                                                    | The newest message. It is `null` before the first one |
-| `state` | `"connecting" \| "open" \| "closed" \| "failed" \| "paused"` | The status of the connection                          |
+| Returns     | Type                                                           | Description                                           |
+| ----------- | -------------------------------------------------------------- | ----------------------------------------------------- |
+| `data`      | `T \| null`                                                    | The newest message. It is `null` before the first one |
+| `state`     | `"connecting" \| "open" \| "closed" \| "failed" \| "paused"` | The status of the connection                          |
+| `reconnect` | `() => void`                                                   | Starts a new connection                               |
 
 - `"connecting"`: the browser is connecting, or connecting again after a lost connection.
 - `"open"`: the connection works.
@@ -125,6 +126,22 @@ return (
 ```
 
 `data` keeps the last message during a pause. Messages sent during a pause are lost. After a pause, the browser makes a new connection, so `subscribe` runs again on the server.
+
+After `"closed"` or `"failed"`, the browser does not connect again. Call `reconnect` to start a new connection:
+
+```tsx
+const { data, state, reconnect } = useSSE<number>("/api/count");
+const stopped = state === "closed" || state === "failed";
+
+return (
+  <>
+    <p>{data}</p>
+    {stopped && <button onClick={reconnect}>Reconnect</button>}
+  </>
+);
+```
+
+`data` keeps the last message, and `subscribe` runs again on the server. If the connection is open, `reconnect` closes it first. During a pause, it does not connect.
 
 ## Login and private data
 

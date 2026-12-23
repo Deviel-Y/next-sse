@@ -55,9 +55,10 @@ globalThis.EventSource = FakeEventSource;
 
 let root;
 let result;
+let reconnect;
 
 const Probe = ({ url, options }) => {
-  result = useSSE(url, options);
+  ({ reconnect, ...result } = useSSE(url, options));
   return null;
 };
 const render = (url, options) =>
@@ -174,4 +175,28 @@ test("pausing disconnects but keeps the data", async () => {
   await render("/a", { pause: true });
   await render("/b", { pause: true });
   assert.deepEqual(result, { data: null, state: "paused" });
+});
+
+test("reconnects after the stream closed or failed", async () => {
+  await render("/a");
+  const firstReconnect = reconnect;
+  const [first] = FakeEventSource.all;
+  await act(() => first.open());
+  await act(() => first.message({ n: 1 }));
+  await act(() => first.listeners.close());
+  assert.equal(result.state, "closed");
+
+  await act(() => reconnect());
+  assert.equal(FakeEventSource.all.length, 2);
+  assert.deepEqual(result, { data: { n: 1 }, state: "connecting" });
+
+  await act(() => FakeEventSource.all[1].error(FakeEventSource.CLOSED));
+  assert.equal(result.state, "failed");
+
+  await act(() => reconnect());
+  await act(() => FakeEventSource.all[2].open());
+  assert.equal(result.state, "open");
+
+  // the same function on every render, safe in a dependency list
+  assert.equal(reconnect, firstReconnect);
 });
