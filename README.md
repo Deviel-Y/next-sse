@@ -187,6 +187,8 @@ return response;
 - **Lost messages are not sent again.** If the connection breaks, the browser connects again. Messages sent during that time are lost.
 - **Some hosts close long connections.** For example, Vercel closes the connection when your function reaches its time limit.
 - **Servers do not share messages.** If your app runs on more than one server, use a tool like Redis pub/sub to send messages to all users.
+- **Each `useSSE` call opens its own connection.** On HTTP/1.1, browsers allow about 6 connections per site, shared by all tabs. After that, new requests wait. HTTP/2 allows many more.
+- **`subscribe` cannot be `async`.** It must return the cleanup function, not a promise. If you need to load something first, use `await` before you call `sseResponse`.
 
 ## License
 
