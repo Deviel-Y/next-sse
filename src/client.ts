@@ -35,6 +35,9 @@ export const useSSE = <T>(
   // data from another url or event must never show, not even for one render
   const key = `${withCredentials} ${json} ${event} ${url}`;
 
+  // sent after a pause or reconnect, so the server knows what was missed
+  const last = useRef({ key, id: "" });
+
   // a new function on every render must not reconnect
   const latestOnMessage = useRef(onMessage);
   useEffect(() => {
@@ -49,7 +52,9 @@ export const useSSE = <T>(
       withCredentials,
       event,
       json,
-      ({ state, data, isNew }) => {
+      last.current.key === key ? last.current.id : "",
+      ({ state, data, isNew, lastId }) => {
+        last.current = { key, id: lastId };
         setState(state);
         if (data === undefined) return;
         setData(data);

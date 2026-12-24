@@ -99,11 +99,14 @@ If the setup fails, the connection breaks and the browser connects again. To sen
 
 #### Lost messages
 
-Give each message an `id`. When a connection breaks, the browser connects again and sends the last id it received in the `Last-Event-ID` header. Use it to send the messages that the user missed:
+Give each message an `id`. When a connection breaks, the browser connects again and sends the last id it received in the `Last-Event-ID` header. After `pause` or `reconnect`, `useSSE` sends it in the URL instead, as `lastEventId`. Use it to send the messages that the user missed:
 
 ```ts
 export async function GET(request: Request) {
-  const lastId = request.headers.get("Last-Event-ID");
+  // check the header first, because it is newer
+  const lastId =
+    request.headers.get("Last-Event-ID") ??
+    new URL(request.url).searchParams.get("lastEventId");
   // your own functions
   const missed = lastId ? await loadNewsAfter(lastId) : [];
   if (request.signal.aborted) return new Response(null); // the user already left
@@ -116,9 +119,9 @@ export async function GET(request: Request) {
 ```
 
 - The package does not save messages. Keep them in your own database.
-- The header comes from the browser, so check it like any other user input.
+- The id comes from the browser, so check it like any other user input.
 - A message that arrives between `loadNewsAfter` and `onNews` can still be lost.
-- The browser sends the header only when it connects again by itself, not after `pause` or `reconnect`.
+- `useSSE` sends the id only when it opens a new connection. If another component keeps the shared connection open, messages sent during a pause are lost.
 - `data` keeps only the newest message. Use `options.onMessage` to get every message you send again.
 
 #### Slow clients
@@ -196,7 +199,7 @@ return (
 );
 ```
 
-`data` keeps the last message during a pause. Messages sent during a pause are lost. After a pause, the browser makes a new connection, so `subscribe` runs again on the server. If another component uses the same URL, the shared connection stays open instead.
+`data` keeps the last message during a pause. Messages sent during a pause are lost, unless you [send them again](#lost-messages). After a pause, the browser makes a new connection, so `subscribe` runs again on the server. If another component uses the same URL, the shared connection stays open instead.
 
 After `"closed"` or `"failed"`, the browser does not connect again. Call `reconnect` to start a new connection:
 

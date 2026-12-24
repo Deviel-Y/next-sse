@@ -42,8 +42,8 @@ class FakeEventSource {
     this.onopen();
   }
 
-  message(data, event = "message") {
-    this.listeners[event]?.({ data: JSON.stringify(data) });
+  message(data, event = "message", lastEventId = "") {
+    this.listeners[event]?.({ data: JSON.stringify(data), lastEventId });
   }
 
   error(readyState) {
@@ -428,4 +428,58 @@ test("a late component gets the newest message of a new event name", async () =>
 
   await act(() => source.message(3, "comment"));
   assert.deepEqual(got, [["comment", 3]]);
+});
+
+test("sends the last id after a pause and a reconnect", async () => {
+  const lastUrl = () => FakeEventSource.all.at(-1).url;
+  const receive = (id) =>
+    act(() => FakeEventSource.all.at(-1).message(1, "message", id));
+
+  await render("/a");
+  assert.equal(lastUrl(), "/a");
+  await receive("5&6");
+
+  await render("/a", { pause: true });
+  await render("/a");
+  assert.equal(lastUrl(), "/a?lastEventId=5%266");
+
+  await receive(""); // a message without an id keeps the last id
+  await act(() => reconnect());
+  assert.equal(lastUrl(), "/a?lastEventId=5%266");
+
+  await receive("7");
+  await act(() => reconnect());
+  assert.equal(lastUrl(), "/a?lastEventId=7");
+
+  // the id belongs to the old url and event
+  await render("/b?x=1");
+  assert.equal(lastUrl(), "/b?x=1");
+  await receive("1");
+  await act(() => reconnect());
+  assert.equal(lastUrl(), "/b?x=1&lastEventId=1");
+  await render("/b?x=1", { event: "like" });
+  assert.equal(lastUrl(), "/b?x=1");
+});
+
+test("a paused component keeps its own last id", async () => {
+  const Named = ({ pause }) => {
+    useSSE("/a", { pause });
+    return null;
+  };
+  const show = (pauseX, pauseY) =>
+    act(() =>
+      root.render([
+        createElement(Named, { key: "x", pause: pauseX }),
+        createElement(Named, { key: "y", pause: pauseY }),
+      ]),
+    );
+
+  await show(false, false);
+  const [source] = FakeEventSource.all;
+  await act(() => source.message(1, "message", "1"));
+  await show(true, false);
+  await act(() => source.message(2, "message", "2"));
+  await show(true, true);
+  await show(false, true);
+  assert.equal(FakeEventSource.all[1].url, "/a?lastEventId=1");
 });
