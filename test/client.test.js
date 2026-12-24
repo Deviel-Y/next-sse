@@ -38,8 +38,8 @@ class FakeEventSource {
     this.onopen();
   }
 
-  message(data) {
-    this.onmessage({ data: JSON.stringify(data) });
+  message(data, event = "message") {
+    this.listeners[event]?.({ data: JSON.stringify(data) });
   }
 
   error(readyState) {
@@ -241,4 +241,38 @@ test("shares one connection between calls with the same url", async () => {
   await act(() => results.x.reconnect());
   await act(() => results.y.reconnect());
   assert.equal(FakeEventSource.all.length, 3);
+});
+
+test("keeps the newest message of each event name on one connection", async () => {
+  const results = {};
+  const Named = ({ event }) => {
+    results[event] = useSSE("/a", { event });
+    return null;
+  };
+  await act(() =>
+    root.render(
+      ["message", "like"].map((event) =>
+        createElement(Named, { key: event, event }),
+      ),
+    ),
+  );
+  assert.equal(FakeEventSource.all.length, 1);
+  const [source] = FakeEventSource.all;
+
+  await act(() => source.message(1));
+  assert.equal(results.message.data, 1);
+  assert.equal(results.like.data, null);
+
+  await act(() => source.message(2, "like"));
+  assert.equal(results.message.data, 1);
+  assert.equal(results.like.data, 2);
+});
+
+test("clears the data when the event name changes", async () => {
+  await render("/a", { event: "like" });
+  await act(() => FakeEventSource.all[0].message(1, "like"));
+  assert.equal(result.data, 1);
+
+  await render("/a", { event: "comment" });
+  assert.equal(result.data, null);
 });

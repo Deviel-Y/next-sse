@@ -1,3 +1,6 @@
+// "close" ends the stream, the browser itself fires "open" and "error"
+const invalidEvent = /^(close|open|error)$|[\r\n]/;
+
 export const sseResponse = (
   subscribe: (send: Send, close: Close) => CleanUp,
 ): Response => {
@@ -26,10 +29,13 @@ export const sseResponse = (
         stop();
       };
 
-      cleanup = subscribe(
-        (data) => write(`data: ${JSON.stringify(data) ?? null}\n\n`),
-        close,
-      );
+      cleanup = subscribe((data, event = "") => {
+        if (invalidEvent.test(event))
+          throw new Error(`Invalid event name: ${event}`);
+
+        const name = event && `event: ${event}\n`;
+        write(`${name}data: ${JSON.stringify(data) ?? null}\n\n`);
+      }, close);
 
       if (isClosed) return cleanup();
 
@@ -47,6 +53,6 @@ export const sseResponse = (
   });
 };
 
-export type Send = (data: unknown) => void;
+export type Send = (data: unknown, event?: string) => void;
 export type CleanUp = () => void;
 export type Close = () => void;

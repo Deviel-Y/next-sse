@@ -55,3 +55,18 @@ test("close ends the stream and cleans up once", async () => {
     assert.equal(cleaned, 1);
   }
 });
+
+test("sends named events and rejects unsafe names", async () => {
+  const response = sseResponse((send, close) => {
+    send(1, "like");
+    for (const name of ["close", "open", "error", "a\nb", "a\rb"])
+      assert.throws(() => send(1, name), /Invalid event name/);
+    close();
+    return () => {};
+  });
+
+  assert.equal(
+    await response.text(),
+    "event: like\ndata: 1\n\nevent: close\ndata: null\n\n",
+  );
+});

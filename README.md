@@ -62,7 +62,7 @@ export default function Page() {
 Use it in a route handler. It returns a `Response` that stays open.
 
 - `subscribe(send, close)` is your function. It runs one time for each connection. It must return a cleanup function. The cleanup function runs when the connection closes. Use it to stop timers and listeners.
-- `send(data)` sends a message to the browser. `data` can be any value that works with `JSON.stringify`. `undefined` is sent as `null`. After the connection closes, `send` does nothing.
+- `send(data, event?)` sends a message to the browser. `data` can be any value that works with `JSON.stringify`. `undefined` is sent as `null`. After the connection closes, `send` does nothing. `event` is an optional name for the message. See [Named events](#named-events).
 - `close()` ends the connection from the server. The cleanup function runs, and `useSSE` changes `state` to `"closed"` and keeps the last `data`. The browser does not connect again.
 
 ```ts
@@ -84,7 +84,7 @@ The package also sends a small hidden message every 15 seconds. This keeps the c
 
 ### `useSSE<T>(url, options?)`
 
-Use it in a client component. It opens the connection when the component appears on the page, and closes it when the component is removed. If `url` changes, it clears `data` and connects to the new URL.
+Use it in a client component. It opens the connection when the component appears on the page, and closes it when the component is removed. If `url` or `options.event` changes, it clears `data` and connects again.
 
 | Returns     | Type                                                           | Description                                           |
 | ----------- | -------------------------------------------------------------- | ----------------------------------------------------- |
@@ -143,6 +143,28 @@ return (
 
 `data` keeps the last message, and `subscribe` runs again on the server. If the connection is open, `reconnect` closes it first, unless another component is using it. During a pause, it does not connect.
 
+### Named events
+
+Give a message a name to send different kinds of messages on one connection:
+
+```ts
+send({ count: 5 }, "like");
+send({ text: "Nice!" }, "comment");
+```
+
+`options.event` chooses which name the hook receives:
+
+```tsx
+const like = useSSE<{ count: number }>("/api/events", { event: "like" });
+const comment = useSSE<{ text: string }>("/api/events", { event: "comment" });
+```
+
+Both calls share one connection, and each keeps its own newest message. Without `options.event`, the hook receives only messages without a name.
+
+The names `close`, `open` and `error` are reserved, and a name cannot contain a line break. `send` throws an error for these names.
+
+If a component starts to use a new name while the connection is already open, it gets only the messages sent after that.
+
 ## Login and private data
 
 The browser cannot send custom headers (like `Authorization`) with SSE. Use cookies instead. Check the user before you call `sseResponse`:
@@ -183,7 +205,7 @@ return response;
 
 ## Limits
 
-- **The hook keeps only the newest message.** If many messages come very fast, your component may not show all of them.
+- **Each hook keeps only the newest message.** If many messages come very fast, your component may not show all of them.
 - **Lost messages are not sent again.** If the connection breaks, the browser connects again. Messages sent during that time are lost.
 - **Some hosts close long connections.** For example, Vercel closes the connection when your function reaches its time limit.
 - **Servers do not share messages.** If your app runs on more than one server, use a tool like Redis pub/sub to send messages to all users.

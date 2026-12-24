@@ -1,64 +1,75 @@
-const connections = new Map<string, Connection<any>>();
+const connections = new Map<string, Connection>();
 
 export const subscribe = <T>(
   url: string,
   withCredentials: boolean,
+  event: string,
   listener: Listener<T>,
 ) => {
-  const connection = getConnection<T>(url, withCredentials);
-  connection.listeners.add(listener);
-  listener(connection);
+  const connection = getConnection(url, withCredentials);
+  const { source, data, listeners } = connection;
+  const notify = () =>
+    listener({ state: connection.state, data: data.get(event) });
+
+  if (!data.has(event)) {
+    data.set(event, undefined);
+    source.addEventListener(event, (message: MessageEvent) => {
+      data.set(event, JSON.parse(message.data));
+      listeners.forEach((notify) => notify());
+    });
+  }
+
+  listeners.add(notify);
+  notify();
 
   return () => {
-    connection.listeners.delete(listener);
-    if (connection.listeners.size === 0) connection.source.close();
+    listeners.delete(notify);
+    if (listeners.size === 0) source.close();
   };
 };
 
-const getConnection = <T>(
-  url: string,
-  withCredentials: boolean,
-): Connection<T> => {
+const getConnection = (url: string, withCredentials: boolean) => {
   const key = `${withCredentials} ${url}`;
   const existing = connections.get(key);
   if (existing && existing.source.readyState !== EventSource.CLOSED)
     return existing;
 
-  const connection = openConnection<T>(url, withCredentials);
+  const connection = openConnection(url, withCredentials);
   connections.set(key, connection);
   return connection;
 };
 
-const openConnection = <T>(url: string, withCredentials: boolean) => {
+const openConnection = (url: string, withCredentials: boolean) => {
   const source = new EventSource(url, { withCredentials });
-  const connection: Connection<T> = {
+  const connection: Connection = {
     source,
     listeners: new Set(),
     state: "connecting",
+    data: new Map(),
   };
-  const update = (change: Partial<Snapshot<T>>) => {
-    Object.assign(connection, change);
-    connection.listeners.forEach((listener) => listener(connection));
+  const setState = (state: ConnectionState) => {
+    connection.state = state;
+    connection.listeners.forEach((notify) => notify());
   };
 
-  source.onopen = () => update({ state: "open" });
-  source.onmessage = (event) => update({ data: JSON.parse(event.data) });
+  source.onopen = () => setState("open");
   source.onerror = () =>
-    update({
-      state: source.readyState === EventSource.CLOSED ? "failed" : "connecting",
-    });
+    setState(
+      source.readyState === EventSource.CLOSED ? "failed" : "connecting",
+    );
   source.addEventListener("close", () => {
     source.close();
-    update({ state: "closed" });
+    setState("closed");
   });
 
   return connection;
 };
 
 export type ConnectionState = "connecting" | "open" | "closed" | "failed";
-type Snapshot<T> = { state: ConnectionState; data?: T };
-type Listener<T> = (snapshot: Snapshot<T>) => void;
-type Connection<T> = Snapshot<T> & {
+type Listener<T> = (snapshot: { state: ConnectionState; data?: T }) => void;
+type Connection = {
   source: EventSource;
-  listeners: Set<Listener<T>>;
+  listeners: Set<() => void>;
+  state: ConnectionState;
+  data: Map<string, any>; // newest message of each event name
 };
