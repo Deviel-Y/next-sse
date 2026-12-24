@@ -2,6 +2,18 @@
   "name": "next-server-events",
   "version": "1.1.0",
   "description": "Server-Sent Events for Next.js",
+  "keywords": [
+    "sse",
+    "server-sent-events",
+    "eventsource",
+    "nextjs",
+    "react",
+    "hook"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Deviel-Y/next-server-events.git"
+  },
   "license": "MIT",
   "type": "module",
   "files": [
