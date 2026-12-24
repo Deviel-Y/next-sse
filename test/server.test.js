@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { sseResponse } from "../dist/server.js";
 
+// sent before the first message of each name
+const newName = (name) => `event: sse-name\ndata: "${name}"\n\n`;
+
 test("sends messages and cleans up on disconnect", async () => {
   let cleaned = false;
   let send;
@@ -15,7 +18,7 @@ test("sends messages and cleans up on disconnect", async () => {
 
   const reader = response.body.getReader();
   const { value } = await reader.read();
-  assert.equal(new TextDecoder().decode(value), 'data: {"text":"hello"}\n\n');
+  assert.equal(new TextDecoder().decode(value), newName("message") + 'data: {"text":"hello"}\n\n');
 
   await reader.cancel();
   assert.equal(cleaned, true);
@@ -30,7 +33,7 @@ test("sends null when the data has no JSON form", async () => {
 
   const reader = response.body.getReader();
   const { value } = await reader.read();
-  assert.equal(new TextDecoder().decode(value), "data: null\n\n");
+  assert.equal(new TextDecoder().decode(value), newName("message") + "data: null\n\n");
 
   await reader.cancel();
 });
@@ -50,7 +53,7 @@ test("close ends the stream and cleans up once", async () => {
 
     assert.equal(
       await response.text(), // resolves only when the stream ends
-      "data: 1\n\nevent: close\ndata: null\n\n",
+      newName("message") + "data: 1\n\nevent: close\ndata: null\n\n",
     );
     assert.equal(cleaned, 1);
   }
@@ -59,7 +62,7 @@ test("close ends the stream and cleans up once", async () => {
 test("sends named events and rejects unsafe names", async () => {
   const response = sseResponse((send, close) => {
     send(1, { event: "like" });
-    for (const name of ["close", "open", "error", "a\nb", "a\rb"])
+    for (const name of ["close", "sse-name", "open", "error", "a\nb", "a\rb"])
       assert.throws(() => send(1, { event: name }), /Invalid event name/);
     close();
     return () => {};
@@ -67,7 +70,7 @@ test("sends named events and rejects unsafe names", async () => {
 
   assert.equal(
     await response.text(),
-    "event: like\ndata: 1\n\nevent: close\ndata: null\n\n",
+    newName("like") + "event: like\ndata: 1\n\nevent: close\ndata: null\n\n",
   );
 });
 
@@ -83,7 +86,7 @@ test("waits for an async setup", async () => {
 
   const reader = response.body.getReader();
   const read = async () => new TextDecoder().decode((await reader.read()).value);
-  assert.equal(await read(), 'data: "before"\n\n'); // sent during the setup
+  assert.equal(await read(), newName("message") + 'data: "before"\n\n'); // sent during the setup
   finish();
   assert.equal(await read(), 'data: "after"\n\n');
 
@@ -130,7 +133,10 @@ test("sends ids and rejects unsafe ones", async () => {
 
   assert.equal(
     await response.text(),
-    "id: 0\ndata: 1\n\nevent: like\nid: b\ndata: 2\n\nevent: close\ndata: null\n\n",
+    newName("message") +
+      "id: 0\ndata: 1\n\n" +
+      newName("like") +
+      "event: like\nid: b\ndata: 2\n\nevent: close\ndata: null\n\n",
   );
 });
 
@@ -179,7 +185,7 @@ test("works without a cleanup function", async () => {
       close();
     },
   ])
-    assert.match(await sseResponse(subscribe).text(), /^data: 1\n\n/);
+    assert.match(await sseResponse(subscribe).text(), /\n\ndata: 1\n\n/);
 
   await sseResponse(() => {}).body.cancel(); // must not throw
 });

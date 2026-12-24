@@ -8,8 +8,8 @@ import { subscribe, type ConnectionState } from "./connection.js";
  * `withCredentials` share one connection inside a browser tab.
  *
  * @param url The address of the route that returns `sseResponse`.
- * @param options Optional settings: `event`, `onMessage`, `pause` and
- * `withCredentials`.
+ * @param options Optional settings: `event`, `json`, `onMessage`, `pause`
+ * and `withCredentials`.
  * @returns The newest message (`data`), the connection status (`state`) and a
  * function that starts a new connection (`reconnect`).
  *
@@ -22,6 +22,7 @@ export const useSSE = <T>(
     withCredentials = false,
     pause = false,
     event = "message",
+    json = true,
     onMessage,
   }: Options<T> = {},
 ): Output<T> => {
@@ -32,7 +33,7 @@ export const useSSE = <T>(
   const reconnect = useCallback(() => setAttempt((n) => n + 1), []);
 
   // data from another url or event must never show, not even for one render
-  const key = `${withCredentials} ${event} ${url}`;
+  const key = `${withCredentials} ${json} ${event} ${url}`;
 
   // a new function on every render must not reconnect
   const latestOnMessage = useRef(onMessage);
@@ -47,6 +48,7 @@ export const useSSE = <T>(
       url,
       withCredentials,
       event,
+      json,
       ({ state, data, isNew }) => {
         setState(state);
         if (data === undefined) return;
@@ -60,7 +62,7 @@ export const useSSE = <T>(
       setState("connecting");
       unsubscribe();
     };
-  }, [url, withCredentials, event, pause, attempt]);
+  }, [url, withCredentials, event, json, pause, attempt]);
 
   return {
     data: dataKey === key ? data : null,
@@ -76,6 +78,8 @@ type Options<T> = {
   pause?: boolean;
   /** Receives only messages with this name. The default is messages without a name. */
   event?: string;
+  /** Set it to `false` to get messages as plain text. The default is `true`. */
+  json?: boolean;
   /** Runs one time for each new message. */
   onMessage?: (data: T) => void;
 };

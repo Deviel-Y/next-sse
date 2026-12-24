@@ -1,5 +1,6 @@
-// "close" ends the stream, the browser itself fires "open" and "error"
-const invalidEvent = /^(close|open|error)$|[\r\n]/;
+// "close" ends the stream, "sse-name" tells useSSE about a new event name,
+// the browser itself fires "open" and "error"
+const invalidEvent = /^(close|sse-name|open|error)$|[\r\n]/;
 const invalidId = /[\r\n\0]/;
 
 /**
@@ -26,6 +27,7 @@ export const sseResponse = (
   let heartbeat: ReturnType<typeof setInterval>;
   let cleanup: CleanUp | undefined;
   let isClosed: boolean = false;
+  const usedNames = new Set<string>();
 
   const stop = () => {
     if (isClosed) return;
@@ -60,9 +62,17 @@ export const sseResponse = (
               throw new Error(`Invalid event name: ${event}`);
             if (invalidId.test(`${id}`)) throw new Error(`Invalid id: ${id}`);
 
+            // useSSE can save the newest message only for names it knows
+            const usedName = event || "message";
+            const newName = usedNames.has(usedName)
+              ? ""
+              : `event: sse-name\ndata: ${JSON.stringify(usedName)}\n\n`;
+            usedNames.add(usedName);
+
             const name = event && `event: ${event}\n`;
             const idLine = id === "" ? "" : `id: ${id}\n`;
-            write(`${name}${idLine}data: ${JSON.stringify(data) ?? null}\n\n`);
+            const text = JSON.stringify(data) ?? null;
+            write(`${newName}${name}${idLine}data: ${text}\n\n`);
           },
           close,
         );

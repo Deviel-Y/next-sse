@@ -30,7 +30,11 @@ class FakeEventSource {
   listeners = {};
 
   addEventListener(name, listener) {
-    this.listeners[name] = listener;
+    const previous = this.listeners[name];
+    this.listeners[name] = (event) => {
+      previous?.(event);
+      listener(event);
+    };
   }
 
   open() {
@@ -357,4 +361,71 @@ test("onMessage works on a shared connection", async () => {
   await act(() => source.message(3, "like"));
   assert.equal(FakeEventSource.all.length, 1);
   assert.deepEqual(got, { x: [1, 2], y: [2], like: [3] });
+});
+
+test("json: false gives the text as it is", async () => {
+  const got = [];
+  const onMessage = (text) => got.push(text);
+  await render("/a", { json: false, onMessage });
+  const [source] = FakeEventSource.all;
+
+  await act(() => source.listeners.message({ data: "hello" }));
+  assert.equal(result.data, "hello");
+  await act(() => source.listeners.message({ data: "5" }));
+  assert.equal(result.data, "5"); // not the number 5
+  assert.deepEqual(got, ["hello", "5"]);
+});
+
+test("one connection can give both JSON and text", async () => {
+  const results = {};
+  const got = [];
+  const Named = ({ json }) => {
+    results[json] = useSSE("/a", { json, onMessage: (data) => got.push(data) });
+    return null;
+  };
+  await act(() =>
+    root.render(
+      [true, false].map((json) =>
+        createElement(Named, { key: String(json), json }),
+      ),
+    ),
+  );
+  await act(() => FakeEventSource.all[0].message({ n: 1 }));
+
+  assert.equal(FakeEventSource.all.length, 1);
+  assert.deepEqual(results.true.data, { n: 1 });
+  assert.equal(results.false.data, '{"n":1}');
+  assert.deepEqual(got, [{ n: 1 }, '{"n":1}']);
+});
+
+test("a late component gets the newest message of a new event name", async () => {
+  const results = {};
+  const got = [];
+  const Named = ({ event }) => {
+    const onMessage = (data) => got.push([event, data]);
+    results[event] = useSSE("/a", { event, onMessage });
+    return null;
+  };
+  const show = (...events) =>
+    act(() =>
+      root.render(
+        events.map((event) => createElement(Named, { key: event, event })),
+      ),
+    );
+
+  await show("like");
+  const [source] = FakeEventSource.all;
+  await act(() => {
+    source.message("comment", "sse-name");
+    source.message(1, "comment");
+    source.message(2, "comment");
+  });
+
+  await show("like", "comment");
+  assert.equal(FakeEventSource.all.length, 1);
+  assert.equal(results.comment.data, 2);
+  assert.deepEqual(got, []); // it is not a new message
+
+  await act(() => source.message(3, "comment"));
+  assert.deepEqual(got, [["comment", 3]]);
 });

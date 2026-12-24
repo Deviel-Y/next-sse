@@ -4,25 +4,19 @@ export const subscribe = <T>(
   url: string,
   withCredentials: boolean,
   event: string,
+  json: boolean,
   listener: Listener<T>,
 ) => {
   const key = `${withCredentials} ${url}`;
   const connection = getConnection(key, url, withCredentials);
   const { source, data, listeners } = connection;
-  const notify = (newEvent?: string) =>
+  const dataKey = saveNewest(connection, event, json);
+  const notify = (newKey?: string) =>
     listener({
       state: connection.state,
-      data: data.get(event),
-      isNew: newEvent === event,
+      data: data.get(dataKey),
+      isNew: newKey === dataKey,
     });
-
-  if (!data.has(event)) {
-    data.set(event, undefined);
-    source.addEventListener(event, (message: MessageEvent) => {
-      data.set(event, JSON.parse(message.data));
-      listeners.forEach((notify) => notify(event));
-    });
-  }
 
   listeners.add(notify);
   notify();
@@ -34,6 +28,23 @@ export const subscribe = <T>(
     // a newer connection may already use this key
     if (connections.get(key) === connection) connections.delete(key);
   };
+};
+
+const saveNewest = (
+  { source, data, listeners }: Connection,
+  event: string,
+  json: boolean,
+) => {
+  // the same event can be read both as JSON and as text
+  const dataKey = `${json} ${event}`;
+  if (data.has(dataKey)) return dataKey;
+
+  data.set(dataKey, undefined);
+  source.addEventListener(event, (message: MessageEvent) => {
+    data.set(dataKey, json ? JSON.parse(message.data) : message.data);
+    listeners.forEach((notify) => notify(dataKey));
+  });
+  return dataKey;
 };
 
 const getConnection = (key: string, url: string, withCredentials: boolean) => {
@@ -64,6 +75,10 @@ const openConnection = (url: string, withCredentials: boolean) => {
     setState(
       source.readyState === EventSource.CLOSED ? "failed" : "connecting",
     );
+  // sseResponse sends each new name, so a late component gets its newest message
+  source.addEventListener("sse-name", ({ data }: MessageEvent) =>
+    saveNewest(connection, JSON.parse(data), true),
+  );
   source.addEventListener("close", () => {
     source.close();
     setState("closed");
@@ -77,7 +92,7 @@ type Snapshot<T> = { state: ConnectionState; data?: T; isNew: boolean };
 type Listener<T> = (snapshot: Snapshot<T>) => void;
 type Connection = {
   source: EventSource;
-  listeners: Set<(newEvent?: string) => void>; // no name: only the state changed
+  listeners: Set<(newKey?: string) => void>; // no key: only the state changed
   state: ConnectionState;
   data: Map<string, any>; // newest message of each event name
 };

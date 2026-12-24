@@ -163,6 +163,14 @@ Compare with `null`, because `0`, `""` and `false` are real messages. If the ser
 
 `options.withCredentials` sends cookies to a URL on another origin. It is `false` by default. See [Cookies on another origin](#cookies-on-another-origin).
 
+`options.json` is `true` by default. Set it to `false` if the server does not send JSON, for example when it is not your server. Then each message is plain text:
+
+```tsx
+const { data } = useSSE<string>("https://example.com/events", { json: false });
+```
+
+You do not need it with `sseResponse`, because `send` always sends JSON.
+
 `options.onMessage` is a function that runs one time for each new message. Use it when you need every message, like in a chat:
 
 ```tsx
@@ -224,9 +232,9 @@ const comment = useSSE<{ text: string }>("/api/events", { event: "comment" });
 
 Both calls share one connection, and each keeps its own newest message. Without `options.event`, the hook receives only messages without a name.
 
-The names `close`, `open` and `error` are reserved, and a name cannot contain a line break. `send` throws an error for these names.
+The names `close`, `sse-name`, `open` and `error` are reserved, and a name cannot contain a line break. `send` throws an error for these names.
 
-If a component starts to use a new name while the connection is already open, it gets only the messages sent after that.
+If a component starts to use a name while the connection is already open, `data` is the newest message with that name. `onMessage` runs only for the messages sent after that. For this, `sseResponse` sends a small hidden `sse-name` event before the first message of each name. With other servers, or with `json: false`, the component may get only the messages sent after that.
 
 ## Login and private data
 
