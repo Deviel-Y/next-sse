@@ -125,7 +125,7 @@ return (
 );
 ```
 
-`data` keeps the last message during a pause. Messages sent during a pause are lost. After a pause, the browser makes a new connection, so `subscribe` runs again on the server.
+`data` keeps the last message during a pause. Messages sent during a pause are lost. After a pause, the browser makes a new connection, so `subscribe` runs again on the server. If another component uses the same URL, the shared connection stays open instead.
 
 After `"closed"` or `"failed"`, the browser does not connect again. Call `reconnect` to start a new connection:
 
@@ -141,7 +141,7 @@ return (
 );
 ```
 
-`data` keeps the last message, and `subscribe` runs again on the server. If the connection is open, `reconnect` closes it first. During a pause, it does not connect.
+`data` keeps the last message, and `subscribe` runs again on the server. If the connection is open, `reconnect` closes it first, unless another component is using it. During a pause, it does not connect.
 
 ## Login and private data
 
@@ -187,7 +187,7 @@ return response;
 - **Lost messages are not sent again.** If the connection breaks, the browser connects again. Messages sent during that time are lost.
 - **Some hosts close long connections.** For example, Vercel closes the connection when your function reaches its time limit.
 - **Servers do not share messages.** If your app runs on more than one server, use a tool like Redis pub/sub to send messages to all users.
-- **Each `useSSE` call opens its own connection.** On HTTP/1.1, browsers allow about 6 connections per site, shared by all tabs. After that, new requests wait. HTTP/2 allows many more.
+- **Each URL opens its own connection.** `useSSE` calls with the same URL and `withCredentials` value share one connection inside a tab. On HTTP/1.1, browsers allow about 6 connections per site, shared by all tabs. After that, new requests wait. HTTP/2 allows many more.
 - **`subscribe` cannot be `async`.** It must return the cleanup function, not a promise. If you need to load something first, use `await` before you call `sseResponse`.
 
 ## License

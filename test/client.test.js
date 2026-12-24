@@ -200,3 +200,45 @@ test("reconnects after the stream closed or failed", async () => {
   // the same function on every render, safe in a dependency list
   assert.equal(reconnect, firstReconnect);
 });
+
+test("shares one connection between calls with the same url", async () => {
+  const results = {};
+  const Named = ({ name }) => {
+    results[name] = useSSE("/a");
+    return null;
+  };
+  const show = (...names) =>
+    act(() =>
+      root.render(names.map((name) => createElement(Named, { key: name, name }))),
+    );
+
+  await show("x");
+  const [source] = FakeEventSource.all;
+  await act(() => source.open());
+  await act(() => source.message(1));
+
+  // a late caller gets the state and the newest message
+  await show("x", "y");
+  assert.equal(FakeEventSource.all.length, 1);
+  assert.equal(results.y.state, "open");
+  assert.equal(results.y.data, 1);
+
+  await act(() => source.message(2));
+  assert.equal(results.x.data, 2);
+  assert.equal(results.y.data, 2);
+
+  await show("y");
+  assert.equal(source.readyState, FakeEventSource.OPEN);
+  await show();
+  assert.equal(source.readyState, FakeEventSource.CLOSED);
+
+  await show("x", "y");
+  const second = FakeEventSource.all[1];
+  await act(() => second.listeners.close());
+  assert.equal(results.x.state, "closed");
+  assert.equal(results.y.state, "closed");
+
+  await act(() => results.x.reconnect());
+  await act(() => results.y.reconnect());
+  assert.equal(FakeEventSource.all.length, 3);
+});
