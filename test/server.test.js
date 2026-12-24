@@ -183,3 +183,17 @@ test("works without a cleanup function", async () => {
 
   await sseResponse(() => {}).body.cancel(); // must not throw
 });
+
+test("maxUnsentBytes changes the limit for slow clients", async () => {
+  let cleaned = 0;
+  const response = sseResponse(
+    (send) => {
+      for (let i = 0; i < 3; i++) send("x".repeat(100));
+      return () => cleaned++;
+    },
+    { maxUnsentBytes: 150 },
+  );
+
+  assert.equal(cleaned, 1);
+  await assert.rejects(response.text(), /too slowly/);
+});

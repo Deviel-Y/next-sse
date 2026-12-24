@@ -9,14 +9,18 @@ export const subscribe = <T>(
   const key = `${withCredentials} ${url}`;
   const connection = getConnection(key, url, withCredentials);
   const { source, data, listeners } = connection;
-  const notify = () =>
-    listener({ state: connection.state, data: data.get(event) });
+  const notify = (newEvent?: string) =>
+    listener({
+      state: connection.state,
+      data: data.get(event),
+      isNew: newEvent === event,
+    });
 
   if (!data.has(event)) {
     data.set(event, undefined);
     source.addEventListener(event, (message: MessageEvent) => {
       data.set(event, JSON.parse(message.data));
-      listeners.forEach((notify) => notify());
+      listeners.forEach((notify) => notify(event));
     });
   }
 
@@ -69,10 +73,11 @@ const openConnection = (url: string, withCredentials: boolean) => {
 };
 
 export type ConnectionState = "connecting" | "open" | "closed" | "failed";
-type Listener<T> = (snapshot: { state: ConnectionState; data?: T }) => void;
+type Snapshot<T> = { state: ConnectionState; data?: T; isNew: boolean };
+type Listener<T> = (snapshot: Snapshot<T>) => void;
 type Connection = {
   source: EventSource;
-  listeners: Set<() => void>;
+  listeners: Set<(newEvent?: string) => void>; // no name: only the state changed
   state: ConnectionState;
   data: Map<string, any>; // newest message of each event name
 };

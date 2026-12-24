@@ -314,3 +314,47 @@ test("an old connection does not remove a newer one", async () => {
   await show("x", "z"); // z shares the new one
   assert.equal(FakeEventSource.all.length, 2);
 });
+
+test("calls onMessage once for every message", async () => {
+  const got = [];
+  const options = (tag) => ({ onMessage: (data) => got.push([tag, data]) });
+
+  await render("/a", options("first"));
+  const [source] = FakeEventSource.all;
+  await act(() => {
+    source.open();
+    source.message(1);
+    source.message(1); // the same value is still a new message
+    source.message(null);
+    source.message("other", "like");
+  });
+  await act(() => source.error(FakeEventSource.CONNECTING)); // not a message
+  assert.deepEqual(got, [["first", 1], ["first", 1], ["first", null]]);
+
+  // a new function is used without a new connection
+  await render("/a", options("second"));
+  await act(() => source.message(2));
+  assert.equal(FakeEventSource.all.length, 1);
+  assert.deepEqual(got.at(-1), ["second", 2]);
+  assert.equal(got.length, 4);
+});
+
+test("onMessage works on a shared connection", async () => {
+  const got = { x: [], y: [], like: [] };
+  const Named = ({ name, event }) => {
+    useSSE("/a", { event, onMessage: (data) => got[name].push(data) });
+    return null;
+  };
+  const x = createElement(Named, { key: "x", name: "x" });
+  const y = createElement(Named, { key: "y", name: "y" });
+  const like = createElement(Named, { key: "l", name: "like", event: "like" });
+
+  await act(() => root.render([x, like]));
+  const [source] = FakeEventSource.all;
+  await act(() => source.message(1));
+  await act(() => root.render([x, like, y])); // too late for the first message
+  await act(() => source.message(2));
+  await act(() => source.message(3, "like"));
+  assert.equal(FakeEventSource.all.length, 1);
+  assert.deepEqual(got, { x: [1, 2], y: [2], like: [3] });
+});

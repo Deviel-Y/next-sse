@@ -1,11 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { subscribe, type ConnectionState } from "./connection.js";
 
 export const useSSE = <T>(
   url: string,
-  { withCredentials = false, pause = false, event = "message" }: Options = {},
+  {
+    withCredentials = false,
+    pause = false,
+    event = "message",
+    onMessage,
+  }: Options<T> = {},
 ): Output<T> => {
   const [data, setData] = useState<T | null>(null);
   const [dataKey, setDataKey] = useState("");
@@ -16,6 +21,12 @@ export const useSSE = <T>(
   // data from another url or event must never show, not even for one render
   const key = `${withCredentials} ${event} ${url}`;
 
+  // a new function on every render must not reconnect
+  const latestOnMessage = useRef(onMessage);
+  useEffect(() => {
+    latestOnMessage.current = onMessage;
+  });
+
   useEffect(() => {
     if (pause) return;
 
@@ -23,11 +34,12 @@ export const useSSE = <T>(
       url,
       withCredentials,
       event,
-      ({ state, data }) => {
+      ({ state, data, isNew }) => {
         setState(state);
         if (data === undefined) return;
         setData(data);
         setDataKey(key);
+        if (isNew) latestOnMessage.current?.(data);
       },
     );
 
@@ -44,7 +56,12 @@ export const useSSE = <T>(
   };
 };
 
-type Options = { withCredentials?: boolean; pause?: boolean; event?: string };
+type Options<T> = {
+  withCredentials?: boolean;
+  pause?: boolean;
+  event?: string;
+  onMessage?: (data: T) => void;
+};
 type Output<T> = {
   data: T | null;
   state: ConnectionState | "paused";

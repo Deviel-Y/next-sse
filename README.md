@@ -57,7 +57,7 @@ export default function Page() {
 
 ## API
 
-### `sseResponse(subscribe)`
+### `sseResponse(subscribe, options?)`
 
 Use it in a route handler. It returns a `Response` that stays open.
 
@@ -119,11 +119,19 @@ export async function GET(request: Request) {
 - The header comes from the browser, so check it like any other user input.
 - A message that arrives between `loadNewsAfter` and `onNews` can still be lost.
 - The browser sends the header only when it connects again by itself, not after `pause` or `reconnect`.
-- `useSSE` keeps only the newest message, so your component may not show every message you send again.
+- `data` keeps only the newest message. Use `options.onMessage` to get every message you send again.
 
 #### Slow clients
 
-If a user's connection is slow, unsent messages wait in the server's memory. When more than 1 MB is waiting, the next message breaks the connection. The cleanup function runs, the waiting messages are deleted, and the browser connects again. Do not send more than 1 MB at once, or this can happen again and again.
+If a user's connection is slow, unsent messages wait in the server's memory. When more than 1 MB is waiting, the next message breaks the connection. The cleanup function runs, the waiting messages are deleted, and the browser connects again. Do not send more than the limit at once, or this can happen again and again.
+
+Use `options.maxUnsentBytes` to change the limit. It must be more than 0:
+
+```ts
+return sseResponse(subscribe, { maxUnsentBytes: 5 * 1024 * 1024 }); // 5 MB
+```
+
+The limit is for each connection, so many slow users can use this much memory each.
 
 ### `useSSE<T>(url, options?)`
 
@@ -154,6 +162,18 @@ return <p>{data === null ? "Loading..." : data}</p>;
 Compare with `null`, because `0`, `""` and `false` are real messages. If the server sends `null`, it looks the same as no message yet.
 
 `options.withCredentials` sends cookies to a URL on another origin. It is `false` by default. See [Cookies on another origin](#cookies-on-another-origin).
+
+`options.onMessage` is a function that runs one time for each new message. Use it when you need every message, like in a chat:
+
+```tsx
+const [messages, setMessages] = useState<string[]>([]);
+
+useSSE<string>("/api/chat", {
+  onMessage: (message) => setMessages((old) => [...old, message]),
+});
+```
+
+It gets only the messages that arrive while the component is connected. A new function on every render does not start a new connection.
 
 `options.pause` closes the connection while it is `true`, and connects again when it is `false`. It is `false` by default:
 
@@ -250,7 +270,7 @@ return response;
 ## Limits
 
 - **Check `request.signal.aborted` if you use `await` before `sseResponse`.** If the user leaves during the `await`, Next.js does not close the stream, so the cleanup function never runs. See the example in [Login and private data](#login-and-private-data).
-- **Each hook keeps only the newest message.** If many messages come very fast, your component may not show all of them.
+- **Each hook keeps only the newest message.** If many messages come very fast, your component may not show all of them. Use `options.onMessage` to get every message.
 - **Lost messages are not sent again automatically.** If the connection breaks, the browser connects again. Messages sent during that time are lost, unless you [send them again](#lost-messages).
 - **Some hosts close long connections.** For example, Vercel closes the connection when your function reaches its time limit.
 - **Servers do not share messages.** If your app runs on more than one server, use a tool like Redis pub/sub to send messages to all users.
