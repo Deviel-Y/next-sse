@@ -106,6 +106,7 @@ export async function GET(request: Request) {
   const lastId = request.headers.get("Last-Event-ID");
   // your own functions
   const missed = lastId ? await loadNewsAfter(lastId) : [];
+  if (request.signal.aborted) return new Response(null); // the user already left
 
   return sseResponse((send) => {
     for (const news of missed) send(news, { id: news.id });
@@ -212,9 +213,10 @@ If a component starts to use a new name while the connection is already open, it
 The browser cannot send custom headers (like `Authorization`) with SSE. Use cookies instead. Check the user before you call `sseResponse`:
 
 ```ts
-export async function GET() {
+export async function GET(request: Request) {
   const session = await getSession(); // your own function
   if (!session) return new Response("Unauthorized", { status: 401 });
+  if (request.signal.aborted) return new Response(null); // the user already left
 
   return sseResponse((send) => {
     // ...
@@ -247,6 +249,7 @@ return response;
 
 ## Limits
 
+- **Check `request.signal.aborted` if you use `await` before `sseResponse`.** If the user leaves during the `await`, Next.js does not close the stream, so the cleanup function never runs. See the example in [Login and private data](#login-and-private-data).
 - **Each hook keeps only the newest message.** If many messages come very fast, your component may not show all of them.
 - **Lost messages are not sent again automatically.** If the connection breaks, the browser connects again. Messages sent during that time are lost, unless you [send them again](#lost-messages).
 - **Some hosts close long connections.** For example, Vercel closes the connection when your function reaches its time limit.

@@ -276,3 +276,41 @@ test("clears the data when the event name changes", async () => {
   await render("/a", { event: "comment" });
   assert.equal(result.data, null);
 });
+
+test("never shows data from another url or event", async () => {
+  const seen = [];
+  const Recorder = ({ url, event }) => {
+    seen.push(useSSE(url, { event }).data);
+    return null;
+  };
+  const show = (url, event) =>
+    act(() => root.render(createElement(Recorder, { url, event })));
+
+  await show("/a");
+  await act(() => FakeEventSource.all.at(-1).message(1));
+  assert.equal(seen.at(-1), 1);
+
+  seen.length = 0;
+  await show("/b");
+  await show("/b", "like");
+  assert.ok(seen.every((data) => data === null));
+});
+
+test("an old connection does not remove a newer one", async () => {
+  const results = {};
+  const Named = ({ name }) => {
+    results[name] = useSSE("/a");
+    return null;
+  };
+  const show = (...names) =>
+    act(() =>
+      root.render(names.map((name) => createElement(Named, { key: name, name }))),
+    );
+
+  await show("x", "y");
+  await act(() => FakeEventSource.all[0].listeners.close());
+  await act(() => results.x.reconnect());
+  await show("x"); // y leaves the old connection
+  await show("x", "z"); // z shares the new one
+  assert.equal(FakeEventSource.all.length, 2);
+});

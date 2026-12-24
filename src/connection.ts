@@ -6,7 +6,8 @@ export const subscribe = <T>(
   event: string,
   listener: Listener<T>,
 ) => {
-  const connection = getConnection(url, withCredentials);
+  const key = `${withCredentials} ${url}`;
+  const connection = getConnection(key, url, withCredentials);
   const { source, data, listeners } = connection;
   const notify = () =>
     listener({ state: connection.state, data: data.get(event) });
@@ -24,12 +25,14 @@ export const subscribe = <T>(
 
   return () => {
     listeners.delete(notify);
-    if (listeners.size === 0) source.close();
+    if (listeners.size > 0) return;
+    source.close();
+    // a newer connection may already use this key
+    if (connections.get(key) === connection) connections.delete(key);
   };
 };
 
-const getConnection = (url: string, withCredentials: boolean) => {
-  const key = `${withCredentials} ${url}`;
+const getConnection = (key: string, url: string, withCredentials: boolean) => {
   const existing = connections.get(key);
   if (existing && existing.source.readyState !== EventSource.CLOSED)
     return existing;

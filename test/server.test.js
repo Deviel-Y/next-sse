@@ -167,3 +167,19 @@ test("close still works when too much is waiting", async () => {
   });
   assert.match(await response.text(), /event: close\ndata: null\n\n$/);
 });
+
+test("works without a cleanup function", async () => {
+  for (const subscribe of [
+    (send, close) => {
+      send(1);
+      close();
+    },
+    async (send, close) => {
+      send(1);
+      close();
+    },
+  ])
+    assert.match(await sseResponse(subscribe).text(), /^data: 1\n\n/);
+
+  await sseResponse(() => {}).body.cancel(); // must not throw
+});

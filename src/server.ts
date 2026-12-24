@@ -52,12 +52,13 @@ export const sseResponse = (
       if (!isClosed) heartbeat = setInterval(() => write(": ping\n\n"), 15_000);
 
       // the connection may close before the setup ends
-      const finishSetup = (returnedCleanup: CleanUp) => {
-        if (isClosed) returnedCleanup();
+      const finishSetup = (returnedCleanup?: CleanUp) => {
+        if (isClosed) returnedCleanup?.();
         else cleanup = returnedCleanup;
       };
 
-      if (typeof cleanupOrPromise === "function")
+      // JavaScript users may return nothing
+      if (!cleanupOrPromise || typeof cleanupOrPromise === "function")
         return finishSetup(cleanupOrPromise);
 
       return cleanupOrPromise.then(finishSetup).catch((error) => {
@@ -73,6 +74,7 @@ export const sseResponse = (
     headers: {
       "Content-Type": "text/event-stream",
       "Cache-Control": "no-cache, no-transform",
+      "X-Accel-Buffering": "no", // nginx must not hold messages back
     },
   });
 };

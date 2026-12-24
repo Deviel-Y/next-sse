@@ -8,12 +8,13 @@ export const useSSE = <T>(
   { withCredentials = false, pause = false, event = "message" }: Options = {},
 ): Output<T> => {
   const [data, setData] = useState<T | null>(null);
+  const [dataKey, setDataKey] = useState("");
   const [state, setState] = useState<ConnectionState>("connecting");
   const [attempt, setAttempt] = useState(0);
   const reconnect = useCallback(() => setAttempt((n) => n + 1), []);
 
-  // must run before the next effect, which may restore the newest message
-  useEffect(() => setData(null), [withCredentials, url, event]);
+  // data from another url or event must never show, not even for one render
+  const key = `${withCredentials} ${event} ${url}`;
 
   useEffect(() => {
     if (pause) return;
@@ -24,7 +25,9 @@ export const useSSE = <T>(
       event,
       ({ state, data }) => {
         setState(state);
-        if (data !== undefined) setData(data);
+        if (data === undefined) return;
+        setData(data);
+        setDataKey(key);
       },
     );
 
@@ -34,7 +37,11 @@ export const useSSE = <T>(
     };
   }, [url, withCredentials, event, pause, attempt]);
 
-  return { data, state: pause ? "paused" : state, reconnect };
+  return {
+    data: dataKey === key ? data : null,
+    state: pause ? "paused" : state,
+    reconnect,
+  };
 };
 
 type Options = { withCredentials?: boolean; pause?: boolean; event?: string };
