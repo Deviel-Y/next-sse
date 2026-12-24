@@ -58,9 +58,9 @@ test("close ends the stream and cleans up once", async () => {
 
 test("sends named events and rejects unsafe names", async () => {
   const response = sseResponse((send, close) => {
-    send(1, "like");
+    send(1, { event: "like" });
     for (const name of ["close", "open", "error", "a\nb", "a\rb"])
-      assert.throws(() => send(1, name), /Invalid event name/);
+      assert.throws(() => send(1, { event: name }), /Invalid event name/);
     close();
     return () => {};
   });
@@ -69,4 +69,101 @@ test("sends named events and rejects unsafe names", async () => {
     await response.text(),
     "event: like\ndata: 1\n\nevent: close\ndata: null\n\n",
   );
+});
+
+test("waits for an async setup", async () => {
+  let cleaned = 0;
+  let finish;
+  const response = sseResponse(async (send) => {
+    send("before");
+    await new Promise((resolve) => (finish = resolve));
+    send("after");
+    return () => cleaned++;
+  });
+
+  const reader = response.body.getReader();
+  const read = async () => new TextDecoder().decode((await reader.read()).value);
+  assert.equal(await read(), 'data: "before"\n\n'); // sent during the setup
+  finish();
+  assert.equal(await read(), 'data: "after"\n\n');
+
+  await new Promise(setImmediate);
+  await reader.cancel();
+  assert.equal(cleaned, 1);
+});
+
+test("cleans up when the user leaves during an async setup", async () => {
+  let cleaned = 0;
+  let finish;
+  const response = sseResponse(async () => {
+    await new Promise((resolve) => (finish = resolve));
+    return () => cleaned++;
+  });
+
+  await response.body.cancel();
+  assert.equal(cleaned, 0);
+  finish();
+  await new Promise(setImmediate);
+  assert.equal(cleaned, 1);
+});
+
+test("breaks the stream when an async setup fails", async () => {
+  let send;
+  const response = sseResponse(async (s) => {
+    send = s;
+    throw new Error("no database");
+  });
+
+  await assert.rejects(response.text(), /no database/);
+  send("late"); // must not throw
+});
+
+test("sends ids and rejects unsafe ones", async () => {
+  const response = sseResponse((send, close) => {
+    send(1, { id: 0 });
+    send(2, { event: "like", id: "b" });
+    for (const id of ["a\nb", "a\rb", "a\0b"])
+      assert.throws(() => send(1, { id }), /Invalid id/);
+    close();
+    return () => {};
+  });
+
+  assert.equal(
+    await response.text(),
+    "id: 0\ndata: 1\n\nevent: like\nid: b\ndata: 2\n\nevent: close\ndata: null\n\n",
+  );
+});
+
+test("disconnects a client that reads too slowly", async () => {
+  let cleaned = 0;
+  let send;
+  const response = sseResponse((s) => {
+    send = s;
+    return () => cleaned++;
+  });
+  const big = "x".repeat(600 * 1024);
+
+  const reader = response.body.getReader();
+  for (let i = 0; i < 5; i++) {
+    send(big);
+    await reader.read(); // keeps up, so no limit is reached
+  }
+  assert.equal(cleaned, 0);
+
+  send(big);
+  send(big);
+  assert.equal(cleaned, 0);
+  send(big); // more than 1 MB is waiting
+  assert.equal(cleaned, 1);
+  send(big); // must not throw
+  await assert.rejects(reader.read(), /too slowly/);
+});
+
+test("close still works when too much is waiting", async () => {
+  const response = sseResponse((send, close) => {
+    send("x".repeat(1024 * 1024));
+    close();
+    return () => {};
+  });
+  assert.match(await response.text(), /event: close\ndata: null\n\n$/);
 });

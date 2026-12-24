@@ -1,8 +1,12 @@
 // "close" ends the stream, the browser itself fires "open" and "error"
 const invalidEvent = /^(close|open|error)$|[\r\n]/;
+const invalidId = /[\r\n\0]/;
+
+// shortcut: fixed limit per connection, make it an option if someone needs more
+const maxUnsentBytes = 1024 * 1024;
 
 export const sseResponse = (
-  subscribe: (send: Send, close: Close) => CleanUp,
+  subscribe: (send: Send, close: Close) => CleanUp | Promise<CleanUp>,
 ): Response => {
   const encoder = new TextEncoder();
   let heartbeat: ReturnType<typeof setInterval>;
@@ -19,31 +23,51 @@ export const sseResponse = (
   const stream = new ReadableStream<Uint8Array>({
     start: (controller) => {
       const write = (text: string) => {
-        if (!isClosed) controller.enqueue(encoder.encode(text));
+        if (isClosed) return;
+        if (controller.desiredSize! <= 0) {
+          // also frees the unsent messages, and the browser connects again
+          controller.error(new Error("The client reads too slowly"));
+          return stop();
+        }
+        controller.enqueue(encoder.encode(text));
       };
 
       const close = () => {
         if (isClosed) return;
-        write("event: close\ndata: null\n\n");
+        controller.enqueue(encoder.encode("event: close\ndata: null\n\n"));
         controller.close();
         stop();
       };
 
-      cleanup = subscribe((data, event = "") => {
+      const cleanupOrPromise = subscribe((data, { event = "", id = "" } = {}) => {
         if (invalidEvent.test(event))
           throw new Error(`Invalid event name: ${event}`);
+        if (invalidId.test(`${id}`)) throw new Error(`Invalid id: ${id}`);
 
         const name = event && `event: ${event}\n`;
-        write(`${name}data: ${JSON.stringify(data) ?? null}\n\n`);
+        const idLine = id === "" ? "" : `id: ${id}\n`;
+        write(`${name}${idLine}data: ${JSON.stringify(data) ?? null}\n\n`);
       }, close);
 
-      if (isClosed) return cleanup();
+      if (!isClosed) heartbeat = setInterval(() => write(": ping\n\n"), 15_000);
 
-      heartbeat = setInterval(() => write(": ping\n\n"), 15_000);
+      // the connection may close before the setup ends
+      const finishSetup = (returnedCleanup: CleanUp) => {
+        if (isClosed) returnedCleanup();
+        else cleanup = returnedCleanup;
+      };
+
+      if (typeof cleanupOrPromise === "function")
+        return finishSetup(cleanupOrPromise);
+
+      return cleanupOrPromise.then(finishSetup).catch((error) => {
+        stop();
+        throw error; // breaks the stream, so the browser connects again
+      });
     },
 
     cancel: stop,
-  });
+  }, new ByteLengthQueuingStrategy({ highWaterMark: maxUnsentBytes }));
 
   return new Response(stream, {
     headers: {
@@ -53,6 +77,9 @@ export const sseResponse = (
   });
 };
 
-export type Send = (data: unknown, event?: string) => void;
+export type Send = (
+  data: unknown,
+  options?: { event?: string; id?: string | number },
+) => void;
 export type CleanUp = () => void;
 export type Close = () => void;

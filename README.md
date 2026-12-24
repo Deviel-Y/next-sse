@@ -61,8 +61,8 @@ export default function Page() {
 
 Use it in a route handler. It returns a `Response` that stays open.
 
-- `subscribe(send, close)` is your function. It runs one time for each connection. It must return a cleanup function. The cleanup function runs when the connection closes. Use it to stop timers and listeners.
-- `send(data, event?)` sends a message to the browser. `data` can be any value that works with `JSON.stringify`. `undefined` is sent as `null`. After the connection closes, `send` does nothing. `event` is an optional name for the message. See [Named events](#named-events).
+- `subscribe(send, close)` is your function. It runs one time for each connection. It must return a cleanup function, or a promise of one. See [Async setup](#async-setup). The cleanup function runs when the connection closes. Use it to stop timers and listeners.
+- `send(data, options?)` sends a message to the browser. `data` can be any value that works with `JSON.stringify`. `undefined` is sent as `null`. After the connection closes, `send` does nothing. `options.event` is a name for the message. See [Named events](#named-events). `options.id` is an id for the message. See [Lost messages](#lost-messages).
 - `close()` ends the connection from the server. The cleanup function runs, and `useSSE` changes `state` to `"closed"` and keeps the last `data`. The browser does not connect again.
 
 ```ts
@@ -81,6 +81,48 @@ return sseResponse((send, close) => {
 If you use `EventSource` without `useSSE`, listen for the `close` event and call `eventSource.close()`. If you do not, the browser connects again.
 
 The package also sends a small hidden message every 15 seconds. This keeps the connection open when there is no new data.
+
+#### Async setup
+
+`subscribe` can be `async`, for example to connect to a database or Redis:
+
+```ts
+return sseResponse(async (send) => {
+  const subscription = await listenToNews((news) => send(news)); // your own function
+  return () => subscription.stop();
+});
+```
+
+You can call `send` before the setup ends. If the user leaves during the setup, the cleanup function runs when the setup ends.
+
+If the setup fails, the connection breaks and the browser connects again. To send an error status like 500 instead, use `await` before you call `sseResponse`.
+
+#### Lost messages
+
+Give each message an `id`. When a connection breaks, the browser connects again and sends the last id it received in the `Last-Event-ID` header. Use it to send the messages that the user missed:
+
+```ts
+export async function GET(request: Request) {
+  const lastId = request.headers.get("Last-Event-ID");
+  // your own functions
+  const missed = lastId ? await loadNewsAfter(lastId) : [];
+
+  return sseResponse((send) => {
+    for (const news of missed) send(news, { id: news.id });
+    return onNews((news) => send(news, { id: news.id }));
+  });
+}
+```
+
+- The package does not save messages. Keep them in your own database.
+- The header comes from the browser, so check it like any other user input.
+- A message that arrives between `loadNewsAfter` and `onNews` can still be lost.
+- The browser sends the header only when it connects again by itself, not after `pause` or `reconnect`.
+- `useSSE` keeps only the newest message, so your component may not show every message you send again.
+
+#### Slow clients
+
+If a user's connection is slow, unsent messages wait in the server's memory. When more than 1 MB is waiting, the next message breaks the connection. The cleanup function runs, the waiting messages are deleted, and the browser connects again. Do not send more than 1 MB at once, or this can happen again and again.
 
 ### `useSSE<T>(url, options?)`
 
@@ -148,8 +190,8 @@ return (
 Give a message a name to send different kinds of messages on one connection:
 
 ```ts
-send({ count: 5 }, "like");
-send({ text: "Nice!" }, "comment");
+send({ count: 5 }, { event: "like" });
+send({ text: "Nice!" }, { event: "comment" });
 ```
 
 `options.event` chooses which name the hook receives:
@@ -206,11 +248,10 @@ return response;
 ## Limits
 
 - **Each hook keeps only the newest message.** If many messages come very fast, your component may not show all of them.
-- **Lost messages are not sent again.** If the connection breaks, the browser connects again. Messages sent during that time are lost.
+- **Lost messages are not sent again automatically.** If the connection breaks, the browser connects again. Messages sent during that time are lost, unless you [send them again](#lost-messages).
 - **Some hosts close long connections.** For example, Vercel closes the connection when your function reaches its time limit.
 - **Servers do not share messages.** If your app runs on more than one server, use a tool like Redis pub/sub to send messages to all users.
 - **Each URL opens its own connection.** `useSSE` calls with the same URL and `withCredentials` value share one connection inside a tab. On HTTP/1.1, browsers allow about 6 connections per site, shared by all tabs. After that, new requests wait. HTTP/2 allows many more.
-- **`subscribe` cannot be `async`.** It must return the cleanup function, not a promise. If you need to load something first, use `await` before you call `sseResponse`.
 
 ## License
 
