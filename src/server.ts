@@ -2,6 +2,21 @@
 const invalidEvent = /^(close|open|error)$|[\r\n]/;
 const invalidId = /[\r\n\0]/;
 
+/**
+ * Creates a `Response` that stays open and sends live messages to the browser.
+ * Return it from a route handler.
+ *
+ * @param subscribe Runs one time for each connection. Call `send` to send a
+ * message and `close` to end the connection. Return a cleanup function, or a
+ * promise of one. It runs when the connection closes.
+ * @param options Optional settings, like `maxUnsentBytes`.
+ *
+ * @example
+ * sseResponse((send) => {
+ *   const timer = setInterval(() => send({ time: Date.now() }), 1000);
+ *   return () => clearInterval(timer);
+ * });
+ */
 export const sseResponse = (
   subscribe: (send: Send, close: Close) => CleanUp | Promise<CleanUp>,
   options: Options = {},
@@ -85,7 +100,13 @@ export const sseResponse = (
   });
 };
 
-export type Options = { maxUnsentBytes?: number };
+export type Options = {
+  /**
+   * How many bytes can wait in memory for a slow client before the connection
+   * breaks. Must be more than 0. The default is 1 MB.
+   */
+  maxUnsentBytes?: number;
+};
 export type Send = (
   data: unknown,
   options?: { event?: string; id?: string | number },

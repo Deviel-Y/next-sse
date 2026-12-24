@@ -3,6 +3,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { subscribe, type ConnectionState } from "./connection.js";
 
+/**
+ * Receives live messages from the server. Calls with the same `url` and
+ * `withCredentials` share one connection inside a browser tab.
+ *
+ * @param url The address of the route that returns `sseResponse`.
+ * @param options Optional settings: `event`, `onMessage`, `pause` and
+ * `withCredentials`.
+ * @returns The newest message (`data`), the connection status (`state`) and a
+ * function that starts a new connection (`reconnect`).
+ *
+ * @example
+ * const { data, state } = useSSE<{ time: number }>("/api/events");
+ */
 export const useSSE = <T>(
   url: string,
   {
@@ -57,9 +70,13 @@ export const useSSE = <T>(
 };
 
 type Options<T> = {
+  /** Sends cookies to a URL on another origin. The default is `false`. */
   withCredentials?: boolean;
+  /** Closes the connection while it is `true`. The default is `false`. */
   pause?: boolean;
+  /** Receives only messages with this name. The default is messages without a name. */
   event?: string;
+  /** Runs one time for each new message. */
   onMessage?: (data: T) => void;
 };
 type Output<T> = {
